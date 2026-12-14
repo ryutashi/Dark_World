@@ -824,31 +824,43 @@ const idb = (() => {
   let p = null;
   const open = () => p || (p = new Promise((res, rej) => { const r = indexedDB.open('darkworld', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
   const tx = async (mode, fn) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction('kv', mode); const q = fn(t.objectStore('kv')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }); };
-  return { get: k => tx('readonly', s => s.get(k)), set: (k, v) => tx('readwrite', s => s.put(v, k)) };
+  return { get: k => tx('readonly', s => s.get(k)), set: (k, v) => tx('readwrite', s => s.put(v, k)), keys: () => tx('readonly', s => s.getAllKeys()) };
 })();
 
 /* ---------- saves: IndexedDB (primary) + localStorage mirror ---------- */
 const saves = {
   b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s); },
   unb64(s) { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; },
+  // Each file is stored on its own (localStorage + its own IndexedDB key) with a timestamp;
+  // the newest copy wins. (v1 kept all files in one IndexedDB record, which lost updates
+  // when the game wrote several files in the same frame.)
   async loadAll() {
-    const files = {};
-    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('dw.save.')) files[k.slice(8)] = this.unb64(localStorage.getItem(k)); } } catch (e) {}
-    try { const m = await idb.get('saves'); if (m) for (const k in m) files[k] = m[k]; } catch (e) {}
-    return files;
+    const best = {};
+    const offer = (k, d, t) => { if (d && (!best[k] || t > best[k].t)) best[k] = { d, t }; };
+    try { const m = await idb.get('saves'); if (m) for (const k in m) offer(k, m[k], 0); } catch (e) {}       // v1 record: oldest
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('dw.save.')) { const n = k.slice(8); offer(n, this.unb64(localStorage.getItem(k)), +(localStorage.getItem('dw.time.' + n) || 1)); } } } catch (e) {}
+    try { for (const key of (await idb.keys()) || []) { if (typeof key === 'string' && key.startsWith('save:')) { const v = await idb.get(key); if (v && v.d) offer(key.slice(5), v.d, v.t || 1); } } } catch (e) {}
+    const out = {}; for (const k in best) out[k] = best[k].d; return out;
   },
-  async save(name, data) {
-    try { if (data) localStorage.setItem('dw.save.' + name, this.b64(data)); else localStorage.removeItem('dw.save.' + name); } catch (e) {}
-    try { const m = (await idb.get('saves')) || {}; if (data) m[name] = data.slice(); else delete m[name]; await idb.set('saves', m); } catch (e) {}
+  seq: 0,
+  save(name, data) {
+    const t = Date.now() * 1000 + (this.seq++ % 1000);
+    try {
+      if (data) { localStorage.setItem('dw.save.' + name, this.b64(data)); localStorage.setItem('dw.time.' + name, t); }
+      else { localStorage.removeItem('dw.save.' + name); localStorage.removeItem('dw.time.' + name); }
+    } catch (e) {}
+    idb.set('save:' + name, data ? { d: data.slice(), t } : { d: null, t }).catch(() => {});
   },
   async exportJSON() { const f = await this.loadAll(); const o = {}; for (const k in f) o[k] = this.b64(f[k]); return JSON.stringify({ game: 'DarkWorld 1.0.2', saved: new Date().toString(), files: o }); },
   async importJSON(text) {
     const j = JSON.parse(text); if (!j || !j.files) throw new Error('다크월드 세이브 백업 파일이 아니에요.');
-    for (const k in j.files) await this.save(k, this.unb64(j.files[k]));
+    for (const k in j.files) this.save(k, this.unb64(j.files[k]));
+    await new Promise(r => setTimeout(r, 300));
     return Object.keys(j.files).length;
   },
   flush() {}
 };
+window.__saves = saves;
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
 
 /* ---------- APK loading ---------- */
