@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>다크월드 실행기</title>
+<meta name="claude:search" content="A browser player that runs the original Android action RPG DarkWorld (2011, Gamedoli) from an APK file the player selects on their own device. The original game engine runs inside the page through a built-in ARM processor emulator, with touch controls, sound and saved progress. Dark fantasy styled start screen followed by the full-screen pixel-art game.">
+<style>
+:root{color-scheme:dark;--bg:#07060b;--panel:#14111d;--ink:#ece7f5;--dim:#a49cb8;--blood:#c2203a;--ice:#5cc8ff}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button,label.btn{font:inherit;font-weight:700;min-height:48px;padding:0 22px;border-radius:12px;border:0;cursor:pointer;color:#fff;background:var(--blood);display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button.ghost{background:transparent;color:var(--ink);border:1px solid #3a3350}
+button:focus-visible,label.btn:focus-within{outline:3px solid var(--ice);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#07060b">
+<meta name="apple-mobile-web-app-title" content="다크월드">
+</head>
+<body>
+<style>
+#start{position:fixed;inset:0;overflow:auto;padding:max(24px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));
+ background:radial-gradient(120% 90% at 70% 10%,#3b0f1f 0%,#14081a 45%,#07060b 80%);display:grid;place-items:center}
+#start .wrap{width:min(560px,100%);display:grid;gap:18px}
+#start h1{margin:0;font-size:clamp(36px,9vw,52px);line-height:1.05;font-weight:900;letter-spacing:-.01em;color:#fff;text-shadow:0 0 28px rgba(92,200,255,.35),0 2px 0 #2a0b14}
+#start h1 small{display:block;font-size:16px;font-weight:700;color:var(--ice);letter-spacing:.02em;margin-top:8px;text-shadow:none}
+#start p{margin:0;color:var(--dim)}
+.card{background:rgba(20,17,29,.88);border:1px solid #2b2540;border-radius:16px;padding:18px;display:grid;gap:12px}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+#status{font-size:14px;color:var(--dim);min-height:1.5em}
+#bar{height:6px;border-radius:3px;background:#241f33;overflow:hidden;display:none}#bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--blood),var(--ice))}
+.note{font-size:13px;color:var(--dim)}
+.note b{color:var(--ink)}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+label.ghostl{background:transparent;color:var(--ink);border:1px solid #3a3350}
+</style>
+<section id="start">
+ <div class="wrap">
+  <h1>DARK WORLD<small>다크월드 실행기</small></h1>
+  <p>갖고 있는 다크월드 APK 파일을 고르면, 원래 게임 엔진이 이 페이지 안에서 그대로 돌아가요. 파일은 이 기기 안에서만 열리고 어디에도 올라가지 않아요.</p>
+  <div class="card">
+   <div class="row">
+    <label class="btn" id="pick">APK 파일 선택<input type="file" id="file" accept=".apk,application/vnd.android.package-archive,application/zip,*/*"></label>
+    <button class="ghost" id="resume" hidden>지난번 APK로 시작</button>
+    <label class="btn ghostl" id="importL">세이브 복원<input type="file" id="importF" accept=".json,application/json"></label>
+   </div>
+   <div id="bar"><i></i></div>
+   <div id="status" role="status">원본 APK와 결제 무료 패치 APK 모두 쓸 수 있어요. 원본을 고르면 같은 패치를 자동으로 적용해요.</div>
+  </div>
+  <p class="note"><b>조작</b> 화면의 가상 패드와 버튼을 터치해요. 원작과 같이 한 번에 한 손가락만 인식해요. PC에서는 방향키, Z(확인), X(보조)도 쓸 수 있어요.<br>
+  <b>저장</b> 게임 안에서 저장하면 이 기기에 보관돼요. 메뉴의 "세이브 백업"으로 파일을 받아 두면 기기를 바꿔도 이어서 할 수 있어요.<br>
+  <b>화면</b> 폰을 가로로 돌려서 플레이하세요. 사파리 공유 버튼의 "홈 화면에 추가"로 앱처럼 쓸 수 있어요.</p>
+ </div>
+</section>
+
+<style>
+#game{position:fixed;inset:0;display:none;background:#000;touch-action:none}
+#game canvas{position:absolute;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:none}
+#menuBtn{position:absolute;top:max(6px,env(safe-area-inset-top));right:max(6px,env(safe-area-inset-right));min-height:36px;padding:0 12px;font-size:13px;background:rgba(20,17,29,.7);border:1px solid #3a3350;z-index:3}
+#rotate{position:absolute;inset:0;display:none;place-items:center;text-align:center;padding:24px;color:var(--dim);background:#000;z-index:4}
+@media (orientation:portrait){#rotate.on{display:grid}}
+#overlay{position:absolute;inset:0;display:none;place-items:center;background:rgba(7,6,11,.86);z-index:5;padding:20px}
+#overlay .card{width:min(460px,100%)}
+#overlay h2{margin:0;font-size:20px}
+#msg{white-space:pre-wrap;font-size:14px;color:var(--dim);max-height:40vh;overflow:auto}
+</style>
+<section id="game">
+ <canvas id="cv" width="400" height="240"></canvas>
+ <button id="menuBtn">메뉴</button>
+ <div id="rotate">폰을 가로로 돌려 주세요<br><small>세로 화면에서도 계속하려면 화면을 터치하세요</small></div>
+ <div id="overlay"><div class="card">
+  <h2 id="ovTitle">메뉴</h2>
+  <div id="msg"></div>
+  <div class="row">
+   <button id="ovResume">계속하기</button>
+   <button class="ghost" id="ovSound">소리 끄기</button>
+   <button class="ghost" id="ovExport">세이브 백업</button>
+   <button class="ghost" id="ovQuit">처음 화면으로</button>
+  </div>
+ </div></div>
+</section>
+
+<script src="jszip.min.js"></script>
+<script>
+/*
+ * DarkWorld engine host — runs the original libDarkWorld.so (ARMv5 Thumb) in JavaScript.
+ * A small Thumb-1 interpreter + high-level replacements for libc, the ARM-mode libgcc
+ * helpers, JNI and the Java side of the original Android app.
+ */
+(function (root) {
+'use strict';
+
+let PROF = null;
+const MEM_SIZE = 48 * 1024 * 1024;
+const STUB_BASE = 0x200000, STUB_END = 0x210000;   // magic addresses for host calls
+const RET_MAGIC = STUB_END - 0x10;
+const JNI_BASE = 0x210000;
+const HEAP_BASE = 0x300000, STACK_TOP = MEM_SIZE - 0x100;
+const PLT_BASE = 0x20a08 + 20, PLT_END = 0x20bb8;
+
+function DarkWorldVM(opts) {
+  this.opts = opts;
+  const buf = new ArrayBuffer(MEM_SIZE);
+  this.m8 = new Uint8Array(buf); this.m16 = new Uint16Array(buf); this.m32 = new Int32Array(buf);
+  this.mi8 = new Int8Array(buf); this.mi16 = new Int16Array(buf);
+  this.r = new Int32Array(16);
+  this.N = 0; this.Z = 0; this.C = 0; this.V = 0;
+  this.stubs = []; this.stubAt = new Map();
+  this.objs = new Map(); this.nobj = 0x1000; this.methods = []; this.mids = new Map();
+  this.files = opts.files || {};   // name -> Uint8Array
+  this.fh = new Map(); this.nfh = 1;
+  this.clock = opts.clock || Date.now();
+  this.titleState = 0; this.interval = 62;
+  this.brk = HEAP_BASE; this.freeLists = new Map();
+  this.icount = 0;
+  this._load(opts.so);
+}
+
+const P = DarkWorldVM.prototype;
+
+/* ------------------------------------------------------------ ELF loading */
+P._load = function (so) {
+  const u8 = so, dv = new DataView(so.buffer, so.byteOffset, so.byteLength);
+  const rd32 = o => dv.getUint32(o, true), rd16 = o => dv.getUint16(o, true);
+  const phoff = rd32(28), phnum = rd16(44);
+  for (let i = 0; i < phnum; i++) {
+    const p = phoff + 32 * i;
+    if (rd32(p) !== 1) continue;
+    const off = rd32(p + 4), va = rd32(p + 8), fsz = rd32(p + 16);
+    this.m8.set(u8.subarray(off, off + fsz), va);
+  }
+  // sections
+  const shoff = rd32(32), shnum = rd16(48), shstrndx = rd16(50);
+  const sec = [];
+  for (let i = 0; i < shnum; i++) {
+    const s = shoff + 40 * i;
+    sec.push({ name: rd32(s), type: rd32(s + 4), addr: rd32(s + 12), off: rd32(s + 16), size: rd32(s + 20), link: rd32(s + 24), entsize: rd32(s + 36) });
+  }
+  const shstr = sec[shstrndx].off;
+  const cstr = o => { let e = o; while (u8[e]) e++; return String.fromCharCode.apply(null, u8.subarray(o, e)); };
+  for (const s of sec) s.n = cstr(shstr + s.name);
+  const S = n => sec.find(s => s.n === n);
+  const dynsym = S('.dynsym'), dynstr = S('.dynstr');
+  const syms = []; this.sym = {};
+  for (let i = 0; i < dynsym.size / 16; i++) {
+    const o = dynsym.off + 16 * i;
+    const name = cstr(dynstr.off + rd32(o)), value = rd32(o + 4);
+    syms.push({ name, value });
+    if (value) this.sym[name] = value;
+  }
+  const doRel = (sname, isPlt) => {
+    const s = S(sname);
+    for (let o = s.off; o < s.off + s.size; o += 8) {
+      const off = rd32(o), info = rd32(o + 4), type = info & 255, si = info >>> 8;
+      if (type === 23) continue;                         // RELATIVE, base 0
+      const sy = syms[si];
+      const v = sy.value || this._stub(sy.name);
+      this.m32[off >> 2] = v;
+      if (isPlt) this.pltNames[(o - s.off) / 8] = sy.name;
+    }
+  };
+  this.pltNames = [];
+  doRel('.rel.dyn', false); doRel('.rel.plt', true);
+  this.initArray = [];
+  const ia = S('.init_array');
+  for (let i = 0; i < ia.size / 4; i++) this.initArray.push(this.m32[(ia.addr >> 2) + i] >>> 0);
+  // ARM-mode helpers we replace (by address)
+  this.hle = new Map();
+  const H = (n, f) => { if (this.sym[n] !== undefined) this.hle.set(this.sym[n] & ~1, f); };
+  const f32 = new Float32Array(1), i32 = new Int32Array(f32.buffer);
+  const tof = x => { i32[0] = x; return f32[0]; }, fromf = x => { f32[0] = x; return i32[0]; };
+  const f64 = new Float64Array(1), i64 = new Int32Array(f64.buffer);
+  const r = this.r;
+  const sdiv = (a, b) => { if (b === 0) return [0, a]; const q = (a / b) | 0; return [q, (a - Math.imul(q, b)) | 0]; };
+  const udiv = (a, b) => { a >>>= 0; b >>>= 0; if (b === 0) return [0, a]; const q = Math.floor(a / b); return [q | 0, (a - q * b) | 0]; };
+  H('__aeabi_idivmod', () => { const [q, m] = sdiv(r[0], r[1]); r[0] = q; r[1] = m; });
+  H('__divsi3', () => { r[0] = sdiv(r[0], r[1])[0]; });
+  H('__aeabi_idiv', () => { r[0] = sdiv(r[0], r[1])[0]; });
+  H('__aeabi_uidivmod', () => { const [q, m] = udiv(r[0], r[1]); r[0] = q; r[1] = m; });
+  H('__udivsi3', () => { r[0] = udiv(r[0], r[1])[0]; });
+  H('__aeabi_uidiv', () => { r[0] = udiv(r[0], r[1])[0]; });
+  H('__aeabi_i2f', () => { r[0] = fromf(r[0]); });
+  H('__floatsisf', () => { r[0] = fromf(r[0]); });
+  H('__floatunsisf', () => { r[0] = fromf(r[0] >>> 0); });
+  H('__aeabi_ui2f', () => { r[0] = fromf(r[0] >>> 0); });
+  H('__mulsf3', () => { r[0] = fromf(tof(r[0]) * tof(r[1])); });
+  H('__aeabi_fmul', () => { r[0] = fromf(tof(r[0]) * tof(r[1])); });
+  H('__divsf3', () => { r[0] = fromf(tof(r[0]) / tof(r[1])); });
+  H('__aeabi_fdiv', () => { r[0] = fromf(tof(r[0]) / tof(r[1])); });
+  H('__addsf3', () => { r[0] = fromf(tof(r[0]) + tof(r[1])); });
+  H('__aeabi_fadd', () => { r[0] = fromf(tof(r[0]) + tof(r[1])); });
+  H('__aeabi_fsub', () => { r[0] = fromf(tof(r[0]) - tof(r[1])); });
+  H('__subsf3', () => { r[0] = fromf(tof(r[0]) - tof(r[1])); });
+  const f2iz = x => { if (x !== x) return 0; if (x >= 2147483647) return 2147483647; if (x <= -2147483648) return -2147483648; return x < 0 ? Math.ceil(x) : Math.floor(x); };
+  H('__aeabi_f2iz', () => { r[0] = f2iz(tof(r[0])); });
+  H('__fixsfsi', () => { r[0] = f2iz(tof(r[0])); });
+  H('__aeabi_fcmplt', () => { r[0] = tof(r[0]) < tof(r[1]) ? 1 : 0; });
+  H('__aeabi_fcmpgt', () => { r[0] = tof(r[0]) > tof(r[1]) ? 1 : 0; });
+  H('__aeabi_fcmple', () => { r[0] = tof(r[0]) <= tof(r[1]) ? 1 : 0; });
+  H('__aeabi_fcmpge', () => { r[0] = tof(r[0]) >= tof(r[1]) ? 1 : 0; });
+  H('__aeabi_fcmpeq', () => { r[0] = tof(r[0]) === tof(r[1]) ? 1 : 0; });
+  const getd = (lo, hi) => { i64[0] = lo; i64[1] = hi; return f64[0]; };
+  const setd = x => { f64[0] = x; r[0] = i64[0]; r[1] = i64[1]; };
+  H('__aeabi_i2d', () => setd(r[0]));
+  H('__floatsidf', () => setd(r[0]));
+  H('__aeabi_dmul', () => setd(getd(r[0], r[1]) * getd(r[2], r[3])));
+  H('__muldf3', () => setd(getd(r[0], r[1]) * getd(r[2], r[3])));
+  H('__aeabi_d2iz', () => { r[0] = f2iz(getd(r[0], r[1])); });
+  H('__fixdfsi', () => { r[0] = f2iz(getd(r[0], r[1])); });
+  const big = (lo, hi) => (BigInt(hi) << 32n) | BigInt(lo >>> 0);
+  const setbig = (x, a, b) => { r[a] = Number(BigInt.asIntN(32, x)); r[b] = Number(BigInt.asIntN(32, x >> 32n)); };
+  H('__aeabi_lmul', () => setbig(BigInt.asIntN(64, big(r[0], r[1]) * big(r[2], r[3])), 0, 1));
+  H('__muldi3', () => setbig(BigInt.asIntN(64, big(r[0], r[1]) * big(r[2], r[3])), 0, 1));
+  H('__aeabi_ldivmod', () => {
+    const a = BigInt.asIntN(64, big(r[0], r[1])), b = BigInt.asIntN(64, big(r[2], r[3]));
+    if (b === 0n) { setbig(0n, 0, 1); setbig(a, 2, 3); return; }
+    const q = a / b; setbig(q, 0, 1); setbig(a - q * b, 2, 3);
+  });
+  // Thumb hot functions replaced by exact JS ports (see verify script)
+  const GOT = 0xbc820, m8 = this.m8, m16 = this.m16, m32 = this.m32, mi8 = this.mi8;
+  const gotv = off => m32[(GOT + off) >> 2] >>> 0;
+  this.hleThumb = new Uint8Array(0x50000);
+  const T = (n, f) => { const a = this.sym[n] & ~1; this.hle.set(a, f); this.hleThumb[a >> 1] = 1; };
+  if (!this.opts.noHLE) {
+    T('DM_GetPaletteColor_TCOLOR4', () => {
+      const b = m8[r[0] + (r[2] >> 1)]; const nib = (r[2] & 1) ? b & 15 : b >> 4;
+      r[0] = m16[(r[1] + nib * 2) >> 1];
+    });
+    T('DM_GetPaletteColor_TCOLOR8', () => { r[0] = m16[(r[1] + m8[r[0] + r[2]] * 2) >> 1]; });
+    T('DM_PixelBlendingTable565Alpha', () => {
+      const a = r[0], src = r[1] & 0xffff, dst = r[2] >>> 0;
+      const d = m16[dst >> 1];
+      const dG = (d & 0x7e0) >> 6, dB = d & 31, dR = d >>> 11;
+      const sG = (src & 0x7e0) >> 6, sB = src & 31, sR = src >>> 11;
+      const T1 = gotv(0x518), G = gotv(0x71c);
+      const a5 = a << 5;
+      let R = m8[T1 + (((a5 + sR) << 5) + dR)], Gc = m8[T1 + (((a5 + sG) << 5) + dG)], B = m8[T1 + (((a5 + sB) << 5) + dB)];
+      if (mi8[G + 0xe8] !== 0) {
+        R += m32[(G + 0xec) >> 2]; Gc += m32[(G + 0xf0) >> 2]; B += m32[(G + 0xf4) >> 2];
+        if (R < 0) R = 0; if (Gc < 0) Gc = 0; if (B < 0) B = 0;
+        if (R > 30) R = 31; if (Gc > 30) Gc = 31; if (B > 30) B = 31;
+      }
+      const lvl = m32[(G + 0xe4) >> 2], T2 = gotv(0x6a0);
+      const B2 = m8[T2 + ((((B << 5) + dB) << 3) + lvl)] & 31;
+      const G2 = m8[T2 + ((((Gc << 5) + dG) << 3) + lvl)];
+      const R2 = m8[T2 + ((((R << 5) + dR) << 3) + lvl)];
+      m16[dst >> 1] = (R2 << 11) | B2 | ((G2 << 6) & 0x7e0);
+      r[0] = r[1] = r[2] = r[3] = 0;
+    });
+    const blend565 = (a, src, dst) => {
+      const T1 = gotv(0x518), d = m16[dst >> 1], a5 = a << 5;
+      const B = m8[T1 + (((a5 + (src & 31)) << 5) + (d & 31))] & 31;
+      const R = m8[T1 + (((a5 + (src >>> 11)) << 5) + (d >>> 11))];
+      const G = m8[T1 + (((a5 + ((src & 0x7e0) >> 6)) << 5) + ((d & 0x7e0) >> 6))];
+      m16[dst >> 1] = B | (R << 11) | ((G << 6) & 0x7e0);
+    };
+    T('DM_PixelBlendingTable565', () => { blend565(r[0], r[1] & 0xffff, r[2] >>> 0); });
+    T('DM_PixelBlendingSrc', () => { m16[(r[2] >>> 0) >> 1] = r[1]; });
+    const get1 = (d, p, i) => m16[(p + ((m8[d + (i >> 3)] >> (7 - (i & 7))) & 1) * 2) >> 1];
+    const get2 = (d, p, i) => m16[(p + ((m8[d + (i >> 2)] >> (6 - 2 * (i & 3))) & 3) * 2) >> 1];
+    const get4 = (d, p, i) => { const b = m8[d + (i >> 1)]; return m16[(p + ((i & 1) ? b & 15 : b >> 4) * 2) >> 1]; };
+    const get8 = (d, p, i) => m16[(p + m8[d + i] * 2) >> 1];
+    T('DM_GetPaletteColor_TCOLOR1', () => { r[0] = get1(r[0], r[1], r[2]); });
+    T('DM_GetPaletteColor_TCOLOR2', () => { r[0] = get2(r[0], r[1], r[2]); });
+    const getters = new Map([[this.sym.DM_GetPaletteColor_TCOLOR1, get1], [this.sym.DM_GetPaletteColor_TCOLOR2, get2], [this.sym.DM_GetPaletteColor_TCOLOR4, get4], [this.sym.DM_GetPaletteColor_TCOLOR8, get8]]);
+    this.blendAlpha = (a, src, dst) => { r[0] = a; r[1] = src; r[2] = dst; this.hle.get(this.sym.DM_PixelBlendingTable565Alpha & ~1)(); };
+    const blenders = new Map([[this.sym.DM_PixelBlendingSrc, (a, c, d) => { m16[d >> 1] = c; }], [this.sym.DM_PixelBlendingTable565, blend565], [this.sym.DM_PixelBlendingTable565Alpha, this.blendAlpha]]);
+    // Trap #1: inner pixel loop of DrawGBMEx (unscaled path), loop head at 0x2ac8a ("ldr r3,[sp,#0x34]")
+    this.traps = [];
+    const TRAP1 = 0x2ac8a;
+    if (m16[TRAP1 >> 1] === 0x9b0d) {
+      m16[TRAP1 >> 1] = 0xde01;
+      this.traps[1] = () => {
+        const sp = r[13] >>> 0;
+        const getter = getters.get(m32[r[6] >> 2] >>> 0);
+        const blendfn = blenders.get(m32[gotv(0x260) >> 2] >>> 0);
+        if (!getter || !blendfn) { r[3] = m32[(sp + 0x34) >> 2]; return TRAP1 + 2; }   // fall back to original code
+        const off = m32[(sp + 0x34) >> 2], flip = r[11], mbase = m32[(sp + 0x20) >> 2], pal = m32[(sp + 0x2c) >> 2] >>> 0;
+        const data = r[9] >>> 0, rowoff = r[8], key = r[10], param = m32[(sp + 0x1c) >> 2], rp = (r[5] + 8) >>> 0;
+        let x = r[4], dst = r[7] >>> 0, right;
+        for (;;) {
+          const idx = (flip ? mbase - x : x + off) + rowoff;
+          const c = getter(data, pal, idx);
+          if (c !== key) blendfn(param, c, dst);
+          right = m32[rp >> 2]; x++;
+          if (!(right > x)) break;
+          dst += 2;
+        }
+        r[4] = x; r[3] = right; r[7] = dst;
+        return 0x2acbe;
+      };
+    }
+    // Trap #2: inner pixel loop of DrawGBMEx (scaled path), loop head at 0x2a89c ("adds r0, r7, #0")
+    const TRAP2 = 0x2a89c;
+    if (m16[TRAP2 >> 1] === 0x1c38) {
+      m16[TRAP2 >> 1] = 0xde02;
+      this.traps[2] = () => {
+        const sp = r[13] >>> 0;
+        const getter = getters.get(m32[r[4] >> 2] >>> 0);
+        const blendfn = blenders.get(m32[m32[(m32[(sp + 0x28) >> 2] + m32[(sp + 0x20) >> 2]) >> 2] >> 2] >>> 0);
+        if (!getter || !blendfn) { r[0] = r[7]; return TRAP2 + 2; }
+        const scale = m32[(sp + 0x304) >> 2], flip = m32[(sp + 0x38) >> 2], mbase = m32[(sp + 0x1c) >> 2];
+        const pal = m32[(sp + 0x2c) >> 2] >>> 0, data = r[10] >>> 0, rowbase = r[9], key = r[11], param = m32[(sp + 0x30) >> 2], rp = (r[5] + 8) >>> 0;
+        let x = r[6], acc = r[7], dst = r[8] >>> 0, right;
+        for (;;) {
+          let q = scale === 0 ? 0 : (acc / scale) | 0;
+          if (flip) q = mbase - q;
+          const c = getter(data, pal, (q + rowbase) | 0);
+          if (c !== key) blendfn(param, c, dst);
+          right = m32[rp >> 2]; x++; acc = (acc + 100) | 0;
+          if (!(right > x)) break;
+          dst += 2;
+        }
+        r[6] = x; r[7] = acc; r[8] = dst; r[3] = right;
+        return 0x2a8d8;
+      };
+    }
+    // Trap #3: MC_grpFillRect inner loop @0x9406c
+    if (m16[0x9406c >> 1] === 0x697e) {
+      m16[0x9406c >> 1] = 0xde03;
+      this.traps[3] = () => {
+        const c = m32[(r[7] + 0x14) >> 2]; let x = r[4], p = r[5] >>> 0; const end = r[3];
+        do { m16[p >> 1] = c; p += 2; x = (x + 1) | 0; } while (x !== end);
+        r[4] = x; r[5] = p; r[6] = c; return 0x94078;
+      };
+    }
+    // Trap #4: DM_FillRect translucent fill inner loop @0x28be8
+    if (m16[0x28be8 >> 1] === 0x465d) {
+      m16[0x28be8 >> 1] = 0xde04;
+      this.traps[4] = () => {
+        const G = r[2] >>> 0, T2 = r[4] >>> 0, row = r[6] >>> 0, end = r[10];
+        const fr = m8[G + 0xd7] << 5, fg = m8[G + 0xd8] << 5, fb = m8[G + 0xd9] << 5;
+        let o = r[3];
+        do {
+          const lvl = m32[(G + 0xe4) >> 2], d = m16[(row + o) >> 1];
+          const B = m8[T2 + (((fb + (d & 31)) << 3) + lvl)] & 31;
+          const R = m8[T2 + (((fr + (d >>> 11)) << 3) + lvl)];
+          const Gc = m8[T2 + (((fg + ((d & 0x7e0) >> 6)) << 3) + lvl)];
+          m16[(row + o) >> 1] = B | (R << 11) | ((Gc << 6) & 0x7e0);
+          o = (o + 2) | 0;
+        } while (o !== end);
+        r[3] = o; return 0x28c58;
+      };
+    }
+    // Trap #5: DrawGBM inner loop @0x2a05a (opaque path only)
+    if (m16[0x2a05a >> 1] === 0x4649) {
+      m16[0x2a05a >> 1] = 0xde05;
+      this.traps[5] = () => {
+        const getter = getters.get(m32[r[4] >> 2] >>> 0); const G = gotv(0x71c);
+        if (!getter || m32[(G + 0xe0) >> 2] !== 0xff) { r[1] = r[9]; return 0x2a05c; }
+        const pal = r[9] >>> 0, data = r[10] >>> 0, key = r[11], rp = (r[5] + 8) >>> 0;
+        let x = r[6], idx = r[7], dst = r[8] >>> 0, right;
+        for (;;) {
+          const c = getter(data, pal, idx);
+          if (c !== key) m16[dst >> 1] = c;
+          right = m32[rp >> 2]; x++; idx++;
+          if (!(right > x)) break;
+          dst += 2;
+        }
+        r[6] = x; r[7] = idx; r[8] = dst; r[3] = right; return 0x2a08a;
+      };
+    }
+    T('andCopyBuffer', () => {
+      const dst = r[0] >>> 0, G = gotv(0x71c);
+      const src = m32[(m32[(G + 4) >> 2] + 0x10) >> 2] >>> 0;
+      const h = m32[(G + 0x58) >> 2], w = m32[(G + 0x54) >> 2];
+      for (let y = 0; y < h; y++) {
+        const o = y * w * 2;
+        let s = (src + o) >> 1, t = (dst + o) >> 1;
+        for (let x = 0; x < w; x++, s++, t++) { const v = m16[s]; if (v !== 0x2484) m16[t] = v; }
+      }
+      r[0] = 0;
+    });
+  }
+  // JNI env / VM tables
+  this.env = JNI_BASE; this.vm = JNI_BASE + 0x10;
+  const ftab = JNI_BASE + 0x100, vtab = JNI_BASE + 0x800;
+  for (let i = 0; i < 240; i++) this.m32[(ftab >> 2) + i] = this._stub('JNI_' + i);
+  this.m32[this.env >> 2] = ftab;
+  for (let i = 0; i < 8; i++) this.m32[(vtab >> 2) + i] = this._stub('VM_' + i);
+  this.m32[this.vm >> 2] = vtab;
+  this.thiz = this._newObj({ t: 'Native' }); this.cls = this._newObj({ t: 'Class' });
+};
+
+P._stub = function (name) {
+  const a = STUB_BASE + 4 * this.stubs.length;
+  this.stubs.push(name); this.stubAt.set(a, name);
+  return a | 1;
+};
+
+/* ------------------------------------------------------------ memory helpers */
+P.rd8 = function (a) { return this.m8[a]; };
+P.rd32 = function (a) { return (a & 3) ? (this.m8[a] | this.m8[a + 1] << 8 | this.m8[a + 2] << 16 | this.m8[a + 3] << 24) : this.m32[a >> 2]; };
+P.wr32 = function (a, v) { if (a & 3) { this.m8[a] = v; this.m8[a + 1] = v >> 8; this.m8[a + 2] = v >> 16; this.m8[a + 3] = v >> 24; } else this.m32[a >> 2] = v; };
+P.cstrBytes = function (a) { let e = a; while (this.m8[e]) e++; return this.m8.slice(a, e); };
+P.cstr = function (a) { return latin1(this.cstrBytes(a)); };
+function latin1(b) { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192)); return s; }
+P.malloc = function (n) {
+  n = ((n + 15) & ~15) || 16;
+  const l = this.freeLists.get(n);
+  if (l && l.length) return l.pop();
+  const a = this.brk; this.brk += n + 16;
+  if (this.brk > STACK_TOP - 0x100000) throw new Error('out of memory');
+  this.m32[a >> 2] = n; return a + 16;
+};
+P.free = function (a) {
+  if (!a) return;
+  const n = this.m32[(a - 16) >> 2]; let l = this.freeLists.get(n);
+  if (!l) this.freeLists.set(n, l = []); l.push(a);
+};
+P._newObj = function (o) { const h = ++this.nobj; this.objs.set(h, o); return h; };
+P.newArray = function (data, keep) {
+  const a = this.malloc(data.length || 4); this.m8.set(data, a);
+  return this._newObj({ t: 'array', addr: a, len: data.length, keep: !!keep });
+};
+
+/* ------------------------------------------------------------ CPU (ARMv5 Thumb) */
+P.call = function (fn, args) {
+  const r = this.r;
+  let sp = STACK_TOP - 0x40;
+  const extra = args.slice(4);
+  sp -= 4 * extra.length; sp &= ~7;
+  extra.forEach((x, i) => { this.m32[(sp >> 2) + i] = x; });
+  for (let i = 0; i < 4 && i < args.length; i++) r[i] = args[i];
+  r[13] = sp; r[14] = RET_MAGIC | 1;
+  this._jump(fn);
+  this.run();
+  return r[0];
+};
+
+P._jump = function (target) {
+  // target with bit0 => Thumb; even => ARM (only HLE helpers / PLT / stubs allowed)
+  this.r[15] = target & ~1;
+};
+
+P.run = function () {
+  const r = this.r, m8 = this.m8, m16 = this.m16, m32 = this.m32, mi8 = this.mi8, mi16 = this.mi16;
+  let N = this.N, Z = this.Z, C = this.C, V = this.V;
+  let pc = r[15] >>> 0;
+  let count = 0;
+  const self = this;
+  const hleT = this.hleThumb;
+  // helper to resolve non-Thumb targets (host calls / HLE / PLT). Returns new pc.
+  function special(p) {
+    if (p === RET_MAGIC) return -1;
+    let name = self.stubAt.get(p);
+    if (name === undefined && p >= PLT_BASE && p < PLT_END) name = self.pltNames[(p - PLT_BASE) / 12];
+    r[15] = p;
+    if (name !== undefined) { self.N = N; self.Z = Z; self.C = C; self.V = V; self.hostCall(name); return (r[14] >>> 0) & ~1; }
+    const h = self.hle.get(p);
+    if (h) { h(); return (r[14] >>> 0) & ~1; }
+    throw new Error('jump to unknown address 0x' + p.toString(16) + ' lr=0x' + (r[14] >>> 0).toString(16));
+  }
+  let arm = false;
+  for (;;) {
+    if (arm || pc >= STUB_BASE) {
+      arm = false;
+      const np = special(pc);
+      if (np < 0) break;
+      pc = np; continue;
+    }
+    const op = m16[pc >> 1];
+    pc += 2; count++;
+    if (PROF && (count & 255) === 0) PROF[pc >> 2]++;
+    switch (op >> 11) {
+      case 0: { // LSL imm
+        const rd = op & 7, rm = (op >> 3) & 7, sh = (op >> 6) & 31; let v = r[rm];
+        if (sh) { C = (v >>> (32 - sh)) & 1; v = v << sh; }
+        r[rd] = v; N = v >>> 31; Z = v === 0 ? 1 : 0; break;
+      }
+      case 1: { // LSR imm
+        const rd = op & 7, rm = (op >> 3) & 7, sh = (op >> 6) & 31; let v = r[rm];
+        if (sh) { C = (v >>> (sh - 1)) & 1; v = v >>> sh; } else { C = v >>> 31; v = 0; }
+        r[rd] = v; N = v >>> 31; Z = v === 0 ? 1 : 0; break;
+      }
+      case 2: { // ASR imm
+        const rd = op & 7, rm = (op >> 3) & 7, sh = (op >> 6) & 31; let v = r[rm];
+        if (sh) { C = (v >> (sh - 1)) & 1; v = v >> sh; } else { C = v >>> 31; v = v >> 31; }
+        r[rd] = v; N = v >>> 31; Z = v === 0 ? 1 : 0; break;
+      }
+      case 3: { // ADD/SUB reg/imm3
+        const rd = op & 7, a = r[(op >> 3) & 7], b = (op & 0x400) ? (op >> 6) & 7 : r[(op >> 6) & 7];
+        let res;
+        if (op & 0x200) { res = (a - b) | 0; C = (a >>> 0) >= (b >>> 0) ? 1 : 0; V = ((a ^ b) & (a ^ res)) >>> 31; }
+        else { res = (a + b) | 0; C = (a >>> 0) + (b >>> 0) > 0xffffffff ? 1 : 0; V = (~(a ^ b) & (a ^ res)) >>> 31; }
+        r[rd] = res; N = res >>> 31; Z = res === 0 ? 1 : 0; break;
+      }
+      case 4: { const rd = (op >> 8) & 7, v = op & 255; r[rd] = v; N = 0; Z = v === 0 ? 1 : 0; break; } // MOV imm
+      case 5: { const a = r[(op >> 8) & 7], b = op & 255, res = (a - b) | 0; // CMP imm
+        C = (a >>> 0) >= b ? 1 : 0; V = ((a ^ b) & (a ^ res)) >>> 31; N = res >>> 31; Z = res === 0 ? 1 : 0; break; }
+      case 6: { const rd = (op >> 8) & 7, a = r[rd], b = op & 255, res = (a + b) | 0; // ADD imm
+        C = (a >>> 0) + b > 0xffffffff ? 1 : 0; V = (~(a ^ b) & (a ^ res)) >>> 31; r[rd] = res; N = res >>> 31; Z = res === 0 ? 1 : 0; break; }
+      case 7: { const rd = (op >> 8) & 7, a = r[rd], b = op & 255, res = (a - b) | 0; // SUB imm
+        C = (a >>> 0) >= b ? 1 : 0; V = ((a ^ b) & (a ^ res)) >>> 31; r[rd] = res; N = res >>> 31; Z = res === 0 ? 1 : 0; break; }
+      case 8: {
+        if (!(op & 0x400)) { // ALU
+          const rd = op & 7, rm = (op >> 3) & 7; const a = r[rd], b = r[rm]; let res;
+          switch ((op >> 6) & 15) {
+            case 0: res = a & b; r[rd] = res; break;
+            case 1: res = a ^ b; r[rd] = res; break;
+            case 2: { const s = b & 255; res = a; if (s) { if (s < 32) { C = (a >>> (32 - s)) & 1; res = a << s; } else { C = s === 32 ? a & 1 : 0; res = 0; } } r[rd] = res; break; }
+            case 3: { const s = b & 255; res = a; if (s) { if (s < 32) { C = (a >>> (s - 1)) & 1; res = a >>> s; } else { C = s === 32 ? a >>> 31 : 0; res = 0; } } r[rd] = res; break; }
+            case 4: { const s = b & 255; res = a; if (s) { if (s < 32) { C = (a >> (s - 1)) & 1; res = a >> s; } else { C = a >>> 31; res = a >> 31; } } r[rd] = res; break; }
+            case 5: { const t = (a >>> 0) + (b >>> 0) + C; res = t | 0; C = t > 0xffffffff ? 1 : 0; V = (~(a ^ b) & (a ^ res)) >>> 31; r[rd] = res; break; }
+            case 6: { const t = (a >>> 0) - (b >>> 0) - (1 - C); res = t | 0; C = t >= 0 ? 1 : 0; V = ((a ^ b) & (a ^ res)) >>> 31; r[rd] = res; break; }
+            case 7: { const s = b & 255; res = a; if (s) { const k = s & 31; if (k) { res = (a >>> k) | (a << (32 - k)); } C = res >>> 31; } r[rd] = res; break; }
+            case 8: res = a & b; break;
+            case 9: res = (0 - b) | 0; C = b === 0 ? 1 : 0; V = (b & res) >>> 31; r[rd] = res; break;
+            case 10: res = (a - b) | 0; C = (a >>> 0) >= (b >>> 0) ? 1 : 0; V = ((a ^ b) & (a ^ res)) >>> 31; break;
+            case 11: res = (a + b) | 0; C = (a >>> 0) + (b >>> 0) > 0xffffffff ? 1 : 0; V = (~(a ^ b) & (a ^ res)) >>> 31; break;
+            case 12: res = a | b; r[rd] = res; break;
+            case 13: res = Math.imul(a, b); r[rd] = res; break;
+            case 14: res = a & ~b; r[rd] = res; break;
+            default: res = ~b; r[rd] = res; break;
+          }
+          N = res >>> 31; Z = res === 0 ? 1 : 0;
+        } else if ((op & 0x300) !== 0x300) { // hi register ops
+          const rd = (op & 7) | ((op >> 4) & 8), rm = (op >> 3) & 15;
+          const vm = rm === 15 ? (pc + 2) | 0 : r[rm];
+          switch ((op >> 8) & 3) {
+            case 0: if (rd === 15) { pc = ((pc + 2 + vm) & ~1) >>> 0; } else r[rd] = (r[rd] + vm) | 0; break;
+            case 1: { const a = rd === 15 ? (pc + 2) | 0 : r[rd], res = (a - vm) | 0; C = (a >>> 0) >= (vm >>> 0) ? 1 : 0; V = ((a ^ vm) & (a ^ res)) >>> 31; N = res >>> 31; Z = res === 0 ? 1 : 0; break; }
+            case 2: if (rd === 15) { pc = (vm & ~1) >>> 0; } else r[rd] = vm; break;
+          }
+        } else { // BX / BLX Rm
+          const rm = (op >> 3) & 15; const t = rm === 15 ? (pc + 2) : r[rm];
+          if (op & 0x80) r[14] = pc | 1;
+          arm = (t & 1) === 0; pc = (t & ~1) >>> 0; if (pc < 0xa0000 && hleT[pc >> 1]) arm = true;
+        }
+        break;
+      }
+      case 9: { const rd = (op >> 8) & 7; const a = ((pc + 2) & ~3) + ((op & 255) << 2); r[rd] = m32[a >> 2]; break; } // LDR pc-rel
+      case 10: case 11: { // load/store register offset
+        const rd = op & 7, a = (r[(op >> 3) & 7] + r[(op >> 6) & 7]) >>> 0;
+        switch ((op >> 9) & 7) {
+          case 0: if (a & 3) this.wr32(a, r[rd]); else m32[a >> 2] = r[rd]; break;
+          case 1: m16[a >> 1] = r[rd]; break;
+          case 2: m8[a] = r[rd]; break;
+          case 3: r[rd] = mi8[a]; break;
+          case 4: r[rd] = (a & 3) ? this.rdRot(a) : m32[a >> 2]; break;
+          case 5: r[rd] = m16[a >> 1]; break;
+          case 6: r[rd] = m8[a]; break;
+          default: r[rd] = mi16[a >> 1]; break;
+        }
+        break;
+      }
+      case 12: { const a = (r[(op >> 3) & 7] + ((op >> 6) & 31) * 4) >>> 0; if (a & 3) this.wr32(a, r[op & 7]); else m32[a >> 2] = r[op & 7]; break; }
+      case 13: { const a = (r[(op >> 3) & 7] + ((op >> 6) & 31) * 4) >>> 0; r[op & 7] = (a & 3) ? this.rdRot(a) : m32[a >> 2]; break; }
+      case 14: { const a = (r[(op >> 3) & 7] + ((op >> 6) & 31)) >>> 0; m8[a] = r[op & 7]; break; }
+      case 15: { const a = (r[(op >> 3) & 7] + ((op >> 6) & 31)) >>> 0; r[op & 7] = m8[a]; break; }
+      case 16: { const a = (r[(op >> 3) & 7] + ((op >> 6) & 31) * 2) >>> 0; m16[a >> 1] = r[op & 7]; break; }
+      case 17: { const a = (r[(op >> 3) & 7] + ((op >> 6) & 31) * 2) >>> 0; r[op & 7] = m16[a >> 1]; break; }
+      case 18: { const a = (r[13] + ((op & 255) << 2)) >>> 0; m32[a >> 2] = r[(op >> 8) & 7]; break; }
+      case 19: { const a = (r[13] + ((op & 255) << 2)) >>> 0; r[(op >> 8) & 7] = m32[a >> 2]; break; }
+      case 20: r[(op >> 8) & 7] = (((pc + 2) & ~3) + ((op & 255) << 2)) | 0; break;   // ADR
+      case 21: r[(op >> 8) & 7] = (r[13] + ((op & 255) << 2)) | 0; break;           // ADD rd, SP, imm
+      case 22: case 23: {
+        const sub = (op >> 8) & 15;
+        if (sub === 0) { const v = (op & 127) << 2; r[13] = (op & 0x80) ? r[13] - v : r[13] + v; }
+        else if (sub === 4 || sub === 5) { // PUSH
+          let sp = r[13]; const list = op & 255;
+          if (op & 0x100) { sp -= 4; m32[sp >> 2] = r[14]; }
+          for (let i = 7; i >= 0; i--) if (list & (1 << i)) { sp -= 4; m32[sp >> 2] = r[i]; }
+          r[13] = sp;
+        } else if (sub === 12 || sub === 13) { // POP
+          let sp = r[13]; const list = op & 255;
+          for (let i = 0; i < 8; i++) if (list & (1 << i)) { r[i] = m32[sp >> 2]; sp += 4; }
+          if (op & 0x100) { const t = m32[sp >> 2]; sp += 4; arm = (t & 1) === 0; pc = (t & ~1) >>> 0; }
+          r[13] = sp;
+        } else if (sub === 14) { throw new Error('BKPT at 0x' + (pc - 2).toString(16)); }
+        else throw new Error('undefined thumb op ' + op.toString(16) + ' at 0x' + (pc - 2).toString(16));
+        break;
+      }
+      case 24: { // STMIA
+        const rn = (op >> 8) & 7; let a = r[rn] >>> 0;
+        for (let i = 0; i < 8; i++) if (op & (1 << i)) { m32[a >> 2] = r[i]; a += 4; }
+        r[rn] = a; break;
+      }
+      case 25: { // LDMIA
+        const rn = (op >> 8) & 7; let a = r[rn] >>> 0;
+        for (let i = 0; i < 8; i++) if (op & (1 << i)) { r[i] = m32[a >> 2]; a += 4; }
+        if (!(op & (1 << rn))) r[rn] = a; break;
+      }
+      case 26: case 27: { // conditional branch / SWI
+        const cond = (op >> 8) & 15; let t;
+        switch (cond) {
+          case 0: t = Z; break; case 1: t = !Z; break; case 2: t = C; break; case 3: t = !C; break;
+          case 4: t = N; break; case 5: t = !N; break; case 6: t = V; break; case 7: t = !V; break;
+          case 8: t = C && !Z; break; case 9: t = !C || Z; break; case 10: t = N === V; break; case 11: t = N !== V; break;
+          case 12: t = !Z && N === V; break; case 13: t = Z || N !== V; break;
+          case 14: {
+            const tf = self.traps && self.traps[op & 255];
+            if (!tf) throw new Error('undef at 0x' + (pc - 2).toString(16));
+            pc = tf(); t = false; break;
+          }
+          default: throw new Error('SWI at 0x' + (pc - 2).toString(16));
+        }
+        if (t) pc = (pc + 2 + (((op & 255) << 24) >> 23)) >>> 0;
+        break;
+      }
+      case 28: pc = (pc + 2 + (((op & 2047) << 21) >> 20)) >>> 0; break; // B
+      case 30: { // BL/BLX prefix
+        const hi = ((op & 2047) << 21) >> 9;
+        const op2 = m16[pc >> 1]; pc += 2;
+        const off = hi + ((op2 & 2047) << 1);
+        const base = pc;              // address after the pair
+        r[14] = base | 1;
+        if ((op2 >> 11) === 31) { pc = (base + off) >>> 0; if (hleT[pc >> 1]) arm = true; }
+        else { pc = ((base + off) & ~3) >>> 0; arm = true; }   // BLX imm -> ARM state
+        break;
+      }
+      default: throw new Error('undefined thumb op ' + op.toString(16) + ' at 0x' + (pc - 2).toString(16));
+    }
+  }
+  this.N = N; this.Z = Z; this.C = C; this.V = V; r[15] = pc; this.icount += count;
+};
+
+P.rdRot = function (a) { const al = a & ~3, v = this.m32[al >> 2], s = (a & 3) * 8; return (v >>> s) | (v << (32 - s)); };
+
+/* ------------------------------------------------------------ host calls */
+P.args = function (n) {
+  const r = this.r, out = [r[0], r[1], r[2], r[3]], sp = r[13];
+  for (let i = 4; i < n; i++) out.push(this.m32[(sp >> 2) + (i - 4)]);
+  return out;
+};
+P.hostCall = function (name) {
+  if (name.charCodeAt(0) === 74 && name.startsWith('JNI_')) return this.jni(+name.slice(4));
+  if (name.startsWith('VM_')) { const a = this.args(3); this.m32[a[1] >> 2] = this.env; this.r[0] = 0; return; }
+  this.libc(name);
+};
+
+P.libc = function (n) {
+  const r = this.r, a = this.args(4), m8 = this.m8;
+  let ret = 0;
+  switch (n) {
+    case 'malloc': ret = this.malloc(a[0] >>> 0); break;
+    case 'free': this.free(a[0]); break;
+    case 'memcpy': if (a[2]) m8.copyWithin(a[0], a[1], a[1] + (a[2] >>> 0)); ret = a[0]; break;
+    case 'memset': if (a[2]) m8.fill(a[1] & 255, a[0], a[0] + (a[2] >>> 0)); ret = a[0]; break;
+    case 'strlen': { let e = a[0]; while (m8[e]) e++; ret = e - a[0]; break; }
+    case 'strcpy': { let i = 0; do { m8[a[0] + i] = m8[a[1] + i]; } while (m8[a[1] + i++]); ret = a[0]; break; }
+    case 'strcat': { let e = a[0]; while (m8[e]) e++; let i = 0; do { m8[e + i] = m8[a[1] + i]; } while (m8[a[1] + i++]); ret = a[0]; break; }
+    case 'strcmp': { let i = 0; for (;;) { const x = m8[a[0] + i], y = m8[a[1] + i]; if (x !== y) { ret = x - y; break; } if (!x) { ret = 0; break; } i++; } break; }
+    case 'strstr': { const x = this.cstr(a[0]), y = this.cstr(a[1]); const i = x.indexOf(y); ret = i >= 0 ? a[0] + i : 0; break; }
+    case 'atoi': { const m = /^\s*([-+]?\d+)/.exec(this.cstr(a[0])); ret = m ? parseInt(m[1], 10) | 0 : 0; break; }
+    case 'sprintf': { const s = this.format(a[1], 2); m8.set(s, a[0]); m8[a[0] + s.length] = 0; ret = s.length; break; }
+    case '__android_log_print': if (this.opts.log) this.opts.log(decodeCP949(this.format(a[2], 3))); break;
+    case 'puts': break;
+    case 'time': ret = Math.floor(this.clock / 1000); if (a[0]) this.m32[a[0] >> 2] = ret; break;
+    case 'localtime': {
+      const d = new Date(this.m32[a[0] >> 2] * 1000);
+      const p = this.tmbuf || (this.tmbuf = this.malloc(48));
+      const start = new Date(d.getFullYear(), 0, 1);
+      [d.getSeconds(), d.getMinutes(), d.getHours(), d.getDate(), d.getMonth(), d.getFullYear() - 1900, d.getDay(), Math.floor((d - start) / 864e5), 0]
+        .forEach((v, i) => { this.m32[(p >> 2) + i] = v; });
+      ret = p; break;
+    }
+    case 'fopen': {
+      const path = this.cstr(a[0]), mode = this.cstr(a[1]); const key = path.split('/').pop();
+      if (mode.includes('r') && !this.files[key]) { ret = 0; break; }
+      if (mode.includes('w')) this.files[key] = new Uint8Array(0);
+      const h = ++this.nfh; this.fh.set(h, { key, pos: 0, w: mode.includes('w') || mode.includes('+') }); ret = h; break;
+    }
+    case 'fread': {
+      const f = this.fh.get(a[3]); const d = this.files[f.key]; const k = (a[1] * a[2]) >>> 0;
+      const chunk = d.subarray(f.pos, f.pos + k); m8.set(chunk, a[0]); f.pos += chunk.length; ret = (chunk.length / Math.max(a[1], 1)) | 0; break;
+    }
+    case 'fwrite': {
+      const f = this.fh.get(a[3]); let d = this.files[f.key]; const k = (a[1] * a[2]) >>> 0;
+      if (f.pos + k > d.length) { const nd = new Uint8Array(f.pos + k); nd.set(d); d = nd; }
+      d.set(m8.subarray(a[0], a[0] + k), f.pos); f.pos += k; this.files[f.key] = d; f.dirty = true; ret = a[2]; break;
+    }
+    case 'fseek': { const f = this.fh.get(a[0]); f.pos = a[2] === 0 ? a[1] : a[2] === 1 ? f.pos + a[1] : this.files[f.key].length + a[1]; break; }
+    case 'fclose': { const f = this.fh.get(a[0]); this.fh.delete(a[0]); if (f && f.dirty && this.opts.onSave) this.opts.onSave(f.key, this.files[f.key]); break; }
+    case 'remove': { const key = this.cstr(a[0]).split('/').pop(); delete this.files[key]; if (this.opts.onSave) this.opts.onSave(key, null); break; }
+    case 'socket': case 'connect': case 'send': case 'recv': ret = -1; break;
+    case 'inet_addr': case 'close': case '__cxa_finalize': case '__cxa_begin_cleanup': case '__cxa_type_match':
+    case '__cxa_call_unexpected': case '__gnu_Unwind_Find_exidx': break;
+    default: throw new Error('libc: ' + n + ' lr=0x' + (r[14] >>> 0).toString(16));
+  }
+  r[0] = ret;
+};
+
+P.format = function (fmtp, argi) {
+  const fmt = this.cstrBytes(fmtp); const args = this.args(argi + 16); let k = argi; const out = [];
+  const push = s => { for (let i = 0; i < s.length; i++) out.push(typeof s === 'string' ? s.charCodeAt(i) : s[i]); };
+  for (let i = 0; i < fmt.length; i++) {
+    const c = fmt[i];
+    if (c !== 37) { out.push(c); continue; }
+    let j = i + 1, flags = '', width = '', prec = '';
+    while ('-0 +#'.includes(String.fromCharCode(fmt[j]))) flags += String.fromCharCode(fmt[j++]);
+    while (fmt[j] >= 48 && fmt[j] <= 57) width += String.fromCharCode(fmt[j++]);
+    if (fmt[j] === 46) { j++; while (fmt[j] >= 48 && fmt[j] <= 57) prec += String.fromCharCode(fmt[j++]); }
+    while (fmt[j] === 108 || fmt[j] === 104) j++;
+    const conv = String.fromCharCode(fmt[j]); i = j;
+    if (conv === '%') { out.push(37); continue; }
+    const v = args[k++]; let s;
+    if (conv === 'd' || conv === 'i') s = String(v | 0);
+    else if (conv === 'u') s = String(v >>> 0);
+    else if (conv === 'x') s = (v >>> 0).toString(16);
+    else if (conv === 'X') s = (v >>> 0).toString(16).toUpperCase();
+    else if (conv === 'c') s = [v & 255];
+    else if (conv === 's') { s = v ? this.cstrBytes(v) : [40, 110, 117, 108, 108, 41]; if (prec) s = s.slice(0, +prec); }
+    else if (conv === 'p') s = '0x' + (v >>> 0).toString(16);
+    else s = '';
+    if (width) {
+      const w = +width;
+      if (s.length < w) {
+        const pad = w - s.length;
+        if (flags.includes('-')) { push(s); for (let q = 0; q < pad; q++) out.push(32); continue; }
+        if (flags.includes('0') && conv !== 's' && typeof s === 'string') { s = s[0] === '-' ? '-' + '0'.repeat(pad) + s.slice(1) : '0'.repeat(pad) + s; }
+        else for (let q = 0; q < pad; q++) out.push(32);
+      }
+    }
+    push(s);
+  }
+  return Uint8Array.from(out);
+};
+
+const JSIG = sig => { const p = sig.slice(1, sig.indexOf(')')); const out = []; for (let i = 0; i < p.length; i++) { let c = p[i]; if (c === 'L') { i = p.indexOf(';', i); out.push('L'); } else if (c === '[') { while (p[i] === '[') i++; if (p[i] === 'L') i = p.indexOf(';', i); out.push('['); } else out.push(c); } return out; };
+
+P.jni = function (i) {
+  const a = this.args(4), r = this.r; let ret = 0;
+  if (i === 6) ret = this._newObj({ t: 'Class' });
+  else if (i === 31) ret = this.cls;
+  else if (i === 33 || i === 113) {
+    const key = this.cstr(a[2]) + '|' + this.cstr(a[3]);
+    if (!this.mids.has(key)) { this.methods.push(key); this.mids.set(key, this.methods.length); }
+    ret = this.mids.get(key);
+  } else if ((i >= 34 && i <= 63) || (i >= 114 && i <= 143)) {
+    const base = i < 114 ? 34 : 114;
+    if ((i - base) % 3 !== 0) throw new Error('JNI V/A variant ' + i);
+    const [name, sig] = this.methods[a[2] - 1].split('|');
+    const ps = JSIG(sig); const raw = this.args(3 + 2 * ps.length + 2); let j = 3; const vals = [];
+    for (const p of ps) { if (p === 'J') { if (j & 1) j++; vals.push(raw[j] >>> 0); j += 2; } else vals.push(raw[j++]); }
+    const v = this.java(name, sig, vals);
+    if (Array.isArray(v)) { r[0] = v[0]; r[1] = v[1]; return; }
+    ret = v | 0;
+  } else if (i === 167) ret = this._newObj({ t: 'String', s: this.cstrBytes(a[1]) });
+  else if (i === 169) { const s = this.objs.get(a[1]).s; const p = this.malloc(s.length + 1); this.m8.set(s, p); this.m8[p + s.length] = 0; ret = p; }
+  else if (i === 170) this.free(a[2]);
+  else if (i === 171) ret = this.objs.get(a[1]).len;
+  else if (i === 176) ret = this.newArray(new Uint8Array(a[1]));
+  else if (i >= 183 && i <= 190) { if (a[2]) this.m32[a[2] >> 2] = 0; ret = this.objs.get(a[1]).addr; }
+  else if (i >= 191 && i <= 198) ret = 0;
+  else if (i >= 199 && i <= 214) {
+    const sz = [1, 1, 2, 2, 4, 8, 4, 8][(i - 199) & 7]; const o = this.objs.get(a[1]); const buf = this.args(5)[4];
+    if (i <= 206) this.m8.copyWithin(buf, o.addr + a[2] * sz, o.addr + (a[2] + a[3]) * sz);
+    else this.m8.copyWithin(o.addr + a[2] * sz, buf, buf + a[3] * sz);
+  } else if (i === 21) ret = a[1];
+  else if (i === 23) { const o = this.objs.get(a[1]); if (o && o.t === 'array' && !o.keep) { this.free(o.addr); this.objs.delete(a[1]); } else if (o && o.t === 'String') this.objs.delete(a[1]); }
+  else if (i === 22 || i === 17 || i === 15 || i === 16 || i === 228) ret = 0;
+  else if (i === 4) ret = 0x10004;
+  else throw new Error('JNI ' + i);
+  r[0] = ret;
+};
+
+P.java = function (name, sig, v) {
+  const str = h => { const o = this.objs.get(h); return o ? latin1(o.s) : ''; };
+  const O = this.opts;
+  switch (name) {
+    case 'getResourceSize': { const d = O.readAsset(str(v[0])); return d ? d.length : 0; }
+    case 'getResource': { const d = O.readAsset(str(v[0])); return d ? this.newArray(d) : 0; }
+    case 'getTelephoneNumber': return this.newArray(Uint8Array.from([48, 49, 48, 49, 50, 51, 52, 49, 50, 51, 52, 0]));
+    case 'getTelephoneModel': return this.newArray(Uint8Array.from([105, 80, 104, 111, 110, 101, 0, 0, 0, 0, 0, 0]));
+    case 'GetTime_MilliSec': return [this.clock % 4294967296 | 0, Math.floor(this.clock / 4294967296)];
+    case 'QtPlaySound': if (O.onSound) O.onSound('play', str(v[0]), v[1]); return 0;
+    case 'QtStopSound': if (O.onSound) O.onSound('stop'); return 0;
+    case 'QtSetVolume': if (O.onSound) O.onSound('volume', v[0]); return 0;
+    case 'QtVibrate': if (O.onVibrate) O.onVibrate(); return 0;
+    case 'setTimer': this.interval = v[0] || 62; return 0;
+    case 'ChangeTitleState': this.titleState = v[0]; return 0;
+    case 'GoBannerSite': case 'setGameState': case 'updateCanvas': case 'updateScreenBuffer': case 'DrawVersion': return 0;
+    case 'getDocumentFolder': case 'getResourcePath': return this._newObj({ t: 'String', s: Uint8Array.from([47, 100, 47]) });
+    default: if (O.log) O.log('java? ' + name + sig); return 0;
+  }
+};
+
+/* ------------------------------------------------------------ public API */
+P.start = function (w, h) {
+  this.W = w; this.H = h;
+  for (const a of this.initArray) if (a && a !== 0xffffffff) this.call(a, []);
+  this.call(this.sym.JNI_OnLoad, [this.vm, 0]);
+  this.scr = this.newArray(new Uint8Array(w * h * 2), true);
+  this.scrAddr = this.objs.get(this.scr).addr;
+  const net = this.newArray(new Uint8Array(100), true);
+  this.call(this.sym.Java_com_gamedoli_DarkWorldGoogle_Native_startCletN, [this.env, this.thiz, this.scr, net, w, h]);
+};
+P.frame = function (dt) {
+  this.clock += dt || this.interval;
+  if (this.titleState > 0 && this.titleBG) this.m8.set(this.titleBG[this.titleState === 1 ? 1 : 2], this.scrAddr);
+  this.call(this.sym.Java_com_gamedoli_DarkWorldGoogle_Native_timerCallbackN, [this.env, this.thiz]);
+};
+P.touch = function (type, x, y) {   // type: 23 down, 24 up, 25 move
+  this.call(this.sym.Java_com_gamedoli_DarkWorldGoogle_Native_handleCletEventN, [this.env, this.thiz, type, x | 0, y | 0]);
+};
+P.screen = function () { return new Uint16Array(this.m8.buffer, this.scrAddr, this.W * this.H); };
+
+/* CP949 decoding for logs (browser TextDecoder supports euc-kr) */
+function decodeCP949(b) { try { return new TextDecoder('euc-kr').decode(b); } catch (e) { return latin1(b); } }
+
+root.DarkWorldVM = DarkWorldVM;
+DarkWorldVM.enableProfile = () => { PROF = new Uint32Array(0x40000); return PROF; };
+if (typeof module !== 'undefined') module.exports = DarkWorldVM;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+{
+const PATCHES = [[140260, "f0b5474680b4", "012040427047"], [152645, "b5", "47"], [224677, "21eaf7e5f9", "2048f00bfa"], [501360, "10b501204042ddf791ff002803db17200021a6f777fd044b00227b441b68da70f7f71cfe10", "70b5094b7b441c68a5780022e270f7f725fe01204042ddf789ff002802db281c04f096fd70"], [501400, "6e", "84"], [602258, "064b282228207b441b689a708ff7f5f9002191f794ff10bd", "2820ecf794f810bdc046c046c046c046c046c046c046c046"], [664247, "b1b8c0d4c7cfbfa920bbe7bfebc7cfbdc3b0dabdc0b4cfb1ee3f5e283235b0b32c2032303030bff829", "b9debec6bcad20bbe7bfebc7cfbdc3b0dabdc0b4cfb1ee3f5e283235b0b32c20b9abb7e12900000000"], [664409, "357cbdc7c1a620c7f6b1dd7c307c20323030bff8c0c720c3dfb0a1207c357cc1a4bab8c0ccbfebb7e17c307c28c5ebc8adb7e1bab0b5b529b0a120baceb0fab5cbb4cfb4d92eb1b8b8c5c7cfbdc3b0dabdc0b4cfb1ee3f5e2827bfb927bcb1c5c3bdc320b1b8b8c5bfcfb7e1295e7c357c2ab0e1c1a6c7cfbdc520b1ddbed7c0ba20c0cdbff920bfe4b1dd20b0edc1f6bcadbfa120c7d5bbea20c3bbb1b8b5cbb4cfb4d97c307c2e", "317cb9abb7e17c307cb7ce20c1f6b1deb5cbb4cfb4d92e20b9dec0b8bdc3b0dabdc0b4cfb1ee3f5e2827bfb927bcb1c5c3bdc320c1f6b1debfcfb7e1290000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"], [664581, "35", "31"], [664588, "c7cfbdc520b1ddbed7c0ba7c307c", "20bef8c0cc7c307c000000000000"], [664605, "357cc0cdbff920bfe4b1dd20b0edc1f6bcadbfa17c307c", "317cb9abb7e1b7ce20c1f6b1deb5cbb4cfb4d97c307c00"], [738420, "31303030bff829", "b9abb7e1290000"]];
+const $ = id => document.getElementById(id);
+const status = t => { $('status').textContent = t; };
+const prog = f => { $('bar').style.display = f == null ? 'none' : 'block'; $('bar').firstChild.style.width = ((f || 0) * 100).toFixed(1) + '%'; };
+
+/* ---------- local cache for the APK (IndexedDB, optional) ---------- */
+const idb = (() => {
+  let p = null;
+  const open = () => p || (p = new Promise((res, rej) => { const r = indexedDB.open('darkworld', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const tx = async (mode, fn) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction('kv', mode); const q = fn(t.objectStore('kv')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }); };
+  return { get: k => tx('readonly', s => s.get(k)), set: (k, v) => tx('readwrite', s => s.put(v, k)) };
+})();
+
+/* ---------- saves: IndexedDB (primary) + localStorage mirror ---------- */
+const saves = {
+  b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s); },
+  unb64(s) { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; },
+  async loadAll() {
+    const files = {};
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('dw.save.')) files[k.slice(8)] = this.unb64(localStorage.getItem(k)); } } catch (e) {}
+    try { const m = await idb.get('saves'); if (m) for (const k in m) files[k] = m[k]; } catch (e) {}
+    return files;
+  },
+  async save(name, data) {
+    try { if (data) localStorage.setItem('dw.save.' + name, this.b64(data)); else localStorage.removeItem('dw.save.' + name); } catch (e) {}
+    try { const m = (await idb.get('saves')) || {}; if (data) m[name] = data.slice(); else delete m[name]; await idb.set('saves', m); } catch (e) {}
+  },
+  async exportJSON() { const f = await this.loadAll(); const o = {}; for (const k in f) o[k] = this.b64(f[k]); return JSON.stringify({ game: 'DarkWorld 1.0.2', saved: new Date().toString(), files: o }); },
+  async importJSON(text) {
+    const j = JSON.parse(text); if (!j || !j.files) throw new Error('다크월드 세이브 백업 파일이 아니에요.');
+    for (const k in j.files) await this.save(k, this.unb64(j.files[k]));
+    return Object.keys(j.files).length;
+  },
+  flush() {}
+};
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+
+/* ---------- APK loading ---------- */
+let apk = null;
+async function openApk(blob) {
+  prog(0); status('APK 여는 중…');
+  const zip = await JSZip.loadAsync(blob);
+  const soFile = zip.file('lib/armeabi/libDarkWorld.so');
+  if (!soFile) throw new Error('다크월드 APK가 아니에요 (lib/armeabi/libDarkWorld.so 없음).');
+  const so = await soFile.async('uint8array');
+  let state = 'patched', ok = true;
+  const hex = h => Uint8Array.from(h.match(/../g).map(x => parseInt(x, 16)));
+  for (const [off, orig, pat] of PATCHES) {
+    const cur = so.subarray(off, off + orig.length / 2), o = hex(orig), p = hex(pat);
+    const eq = (a, b) => a.every((v, i) => v === b[i]);
+    if (eq(cur, p)) continue;
+    if (eq(cur, o)) { so.set(p, off); state = 'applied'; } else ok = false;
+  }
+  if (!ok) throw new Error('이 APK의 엔진 버전이 1.0.2와 달라요. 1.0.2 버전 APK를 골라 주세요.');
+  const names = Object.keys(zip.files).filter(n => n.startsWith('assets/res/') && !zip.files[n].dir);
+  const assets = new Map(); let i = 0;
+  for (const n of names) {
+    assets.set(n.slice(7, -4), await zip.file(n).async('uint8array'));
+    if (++i % 60 === 0) { prog(i / names.length * 0.9); status('게임 데이터 읽는 중… ' + i + ' / ' + names.length); await new Promise(r => setTimeout(r)); }
+  }
+  const raw = {};
+  for (const n of Object.keys(zip.files)) { const m = /^res\/raw\/(.+)\.(mp3|wav|ogg)$/.exec(n); if (m) raw[m[1]] = zip.file(n); }
+  const bgs = {};
+  for (const [k, n] of [[1, 'res/drawable-hdpi/bg.png'], [2, 'res/drawable-hdpi/bg_2.png']]) {
+    const f = zip.file(n); if (!f) continue;
+    const bmp = await createImageBitmap(await f.async('blob'));
+    const c = document.createElement('canvas'); c.width = 400; c.height = 240; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, 400, 240);
+    const px = g.getImageData(0, 0, 400, 240).data, out = new Uint8Array(400 * 240 * 2);
+    for (let j = 0; j < 400 * 240; j++) { const v = (px[4 * j] >> 3) << 11 | (px[4 * j + 1] >> 2) << 5 | px[4 * j + 2] >> 3; out[2 * j] = v & 255; out[2 * j + 1] = v >> 8; }
+    bgs[k] = out;
+  }
+  prog(1);
+  return { so, assets, raw, bgs, patchState: state };
+}
+
+/* ---------- audio ---------- */
+const audio = {
+  ctx: null, gain: null, cache: new Map(), bgm: null, bgmName: null, muted: false,
+  unlock() { try { if (!this.ctx) { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); this.gain = this.ctx.createGain(); this.gain.connect(this.ctx.destination); } this.ctx.resume(); } catch (e) {} },
+  async buf(name) {
+    if (!this.cache.has(name)) this.cache.set(name, (async () => { const f = apk.raw[name]; if (!f || !this.ctx) return null; const ab = await f.async('arraybuffer'); return await new Promise((res) => this.ctx.decodeAudioData(ab, res, () => res(null))); })());
+    return this.cache.get(name);
+  },
+  async play(name, loop) {
+    if (!this.ctx) return;
+    const isBgm = name.startsWith('bgm_');
+    if (isBgm) { if (this.bgmName === name && this.bgm) return; this.stop(); this.bgmName = name; }
+    const b = await this.buf(name); if (!b) return;
+    if (isBgm && this.bgmName !== name) return;
+    const s = this.ctx.createBufferSource(); s.buffer = b; s.loop = !!loop; s.connect(this.gain); s.start();
+    if (isBgm) this.bgm = s;
+  },
+  stop() { if (this.bgm) { try { this.bgm.stop(); } catch (e) {} } this.bgm = null; this.bgmName = null; },
+  setMuted(m) { this.muted = m; if (this.gain) this.gain.gain.value = m ? 0 : 1; }
+};
+
+/* ---------- game ---------- */
+const cv = $('cv'), g2 = cv.getContext('2d'), img = g2.createImageData(400, 240), px32 = new Uint32Array(img.data.buffer);
+const lut = new Uint32Array(65536);
+for (let v = 0; v < 65536; v++) { const r = (v >> 11) * 255 / 31 | 0, g = ((v >> 5) & 63) * 255 / 63 | 0, b = (v & 31) * 255 / 31 | 0; lut[v] = 0xff000000 | b << 16 | g << 8 | r; }
+let vm = null, running = false, raf = 0, last = 0, acc = 0, fatal = false;
+
+function layout() {
+  const W = innerWidth, H = innerHeight, s = Math.min(W / 400, H / 240);
+  cv.style.width = 400 * s + 'px'; cv.style.height = 240 * s + 'px';
+  cv.style.left = (W - 400 * s) / 2 + 'px'; cv.style.top = (H - 240 * s) / 2 + 'px';
+  $('rotate').classList.toggle('on', H > W && !rotateDismissed);
+}
+let rotateDismissed = false;
+$('rotate').addEventListener('pointerdown', () => { rotateDismissed = true; layout(); });
+addEventListener('resize', layout);
+
+function draw() { const s = vm.screen(); for (let i = 0; i < 96000; i++) px32[i] = lut[s[i]]; g2.putImageData(img, 0, 0); }
+function loop(t) {
+  if (!running) return;
+  raf = requestAnimationFrame(loop);
+  const dt = Math.min(t - last, 250); last = t; acc += dt;
+  let n = 0;
+  try {
+    while (acc >= vm.interval && n < 4) { vm.frame(vm.interval); acc -= vm.interval; n++; }
+    if (acc > vm.interval * 4) acc = 0;
+    if (n) draw();
+  } catch (e) { crash(e); }
+}
+function crash(e) {
+  running = false; fatal = true; cancelAnimationFrame(raf); audio.stop();
+  showOverlay('오류가 났어요', '엔진 실행 중 오류: ' + (e && e.message || e) + '\n\n저장한 진행 상황은 남아 있어요. 처음 화면으로 돌아가 다시 시작해 주세요.');
+}
+function showOverlay(title, msg) { $('ovTitle').textContent = title; $('msg').textContent = msg || ''; $('ovResume').hidden = fatal; $('overlay').style.display = 'grid'; }
+function pause() { running = false; cancelAnimationFrame(raf); try { audio.ctx && audio.ctx.suspend(); } catch (e) {} }
+function resume() { if (fatal || !vm) return; $('overlay').style.display = 'none'; audio.unlock(); running = true; last = performance.now(); acc = 0; raf = requestAnimationFrame(loop); }
+
+/* touch: single pointer, like the original (MotionEvent.getX/getY of the first finger) */
+let activeId = null;
+const toGame = e => { const r = cv.getBoundingClientRect(); return [Math.max(0, Math.min(399, (e.clientX - r.left) / r.width * 400)) | 0, Math.max(0, Math.min(239, (e.clientY - r.top) / r.height * 240)) | 0]; };
+const ev = (type, x, y) => { if (!vm || !running) return; try { vm.touch(type, x, y); } catch (e) { crash(e); } };
+cv.addEventListener('pointerdown', e => { e.preventDefault(); audio.unlock(); if (activeId !== null) return; activeId = e.pointerId; try { cv.setPointerCapture(e.pointerId); } catch (_) {} ev(23, ...toGame(e)); });
+cv.addEventListener('pointermove', e => { if (e.pointerId !== activeId) return; e.preventDefault(); ev(25, ...toGame(e)); });
+const up = e => { if (e.pointerId !== activeId) return; activeId = null; ev(24, ...toGame(e)); };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+document.addEventListener('touchmove', e => { if ($('game').style.display === 'block') e.preventDefault(); }, { passive: false });
+
+/* keyboard: press the matching on-screen control */
+const KEYS = { ArrowUp: [58, 145], ArrowDown: [58, 220], ArrowLeft: [22, 182], ArrowRight: [95, 182], KeyZ: [368, 208], Enter: [368, 208], Space: [368, 208], KeyX: [368, 158] };
+let keyDown = null;
+addEventListener('keydown', e => { const p = KEYS[e.code]; if (!p || !running) return; e.preventDefault(); if (keyDown === e.code) return; if (keyDown) ev(24, ...KEYS[keyDown]); keyDown = e.code; ev(23, ...p); });
+addEventListener('keyup', e => { if (e.code !== keyDown) return; ev(24, ...KEYS[keyDown]); keyDown = null; });
+
+document.addEventListener('visibilitychange', () => { if (document.hidden && running) { pause(); showOverlay('일시정지', ''); } });
+$('menuBtn').addEventListener('click', () => { pause(); showOverlay('메뉴', '게임 안에서 저장한 진행 상황은 이 기기에 보관돼요. 기기를 바꾸거나 앱을 지우기 전에 "세이브 백업"으로 파일을 받아 두세요.'); });
+$('ovResume').addEventListener('click', resume);
+$('ovSound').addEventListener('click', () => { audio.setMuted(!audio.muted); $('ovSound').textContent = audio.muted ? '소리 켜기' : '소리 끄기'; });
+$('ovQuit').addEventListener('click', () => { location.reload(); });
+$('ovExport').addEventListener('click', async () => {
+  const json = await saves.exportJSON(); const d = new Date();
+  const name = 'darkworld_save_' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '.json';
+  const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  $('msg').textContent = '백업 파일(' + name + ')을 내보냈어요. "파일" 앱 등 안전한 곳에 보관하세요.';
+});
+$('importF').addEventListener('change', async e => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  try { const n = await saves.importJSON(await f.text()); status('세이브 파일 ' + n + '개를 복원했어요. 이제 게임을 시작하세요.'); }
+  catch (err) { status('복원하지 못했어요: ' + (err && err.message || err)); }
+});
+
+async function boot(blob) {
+  try {
+    $('pick').style.pointerEvents = 'none'; $('resume').disabled = true;
+    audio.unlock();
+    apk = await openApk(blob);
+    status('저장 데이터 불러오는 중…');
+    const files = await saves.loadAll();
+    status('엔진 시작 중…');
+    await new Promise(r => setTimeout(r, 30));
+    vm = new DarkWorldVM({
+      so: apk.so, files,
+      readAsset: n => apk.assets.get(n) || null,
+      onSave: (k, d) => saves.save(k, d),
+      onSound: (kind, name, loop) => { if (kind === 'play') audio.play(name, loop === 1); else if (kind === 'stop') audio.stop(); },
+    });
+    vm.titleBG = apk.bgs; window.__dw = vm;
+    vm.start(400, 240);
+    $('start').style.display = 'none'; $('game').style.display = 'block'; layout();
+    try { await idb.set('apk', blob); } catch (e) {}
+    resume();
+  } catch (e) {
+    console.error(e); prog(null); status('열 수 없어요: ' + (e && e.message || e));
+    $('pick').style.pointerEvents = ''; $('resume').disabled = false;
+  }
+}
+$('file').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (f) boot(f); });
+$('resume').addEventListener('click', async () => { try { const b = await idb.get('apk'); if (b) boot(b); } catch (e) { status('저장된 APK를 읽지 못했어요. 파일을 다시 골라 주세요.'); } });
+(async () => { try { const b = await idb.get('apk'); if (b) $('resume').hidden = false; } catch (e) {} })();
+if (!window.JSZip) status('압축 해제 라이브러리(jszip.min.js)를 불러오지 못했어요. 파일이 모두 올라갔는지 확인해 주세요.');
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
