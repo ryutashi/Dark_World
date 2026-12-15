@@ -121,7 +121,7 @@ function DarkWorldVM(opts) {
   this.fh = new Map(); this.nfh = 1;
   this.clock = opts.clock || Date.now();
   this.titleState = 0; this.interval = 62;
-  this.brk = HEAP_BASE; this.freeLists = new Map();
+  this.brk = HEAP_BASE; this.freeLists = new Map(); this.big = []; this.locals = [];
   this.icount = 0;
   this._load(opts.so);
 }
@@ -405,20 +405,52 @@ P.wr32 = function (a, v) { if (a & 3) { this.m8[a] = v; this.m8[a + 1] = v >> 8;
 P.cstrBytes = function (a) { let e = a; while (this.m8[e]) e++; return this.m8.slice(a, e); };
 P.cstr = function (a) { return latin1(this.cstrBytes(a)); };
 function latin1(b) { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192)); return s; }
+/* Heap: exact-size free lists for small blocks; address-ordered best-fit list with splitting and
+   coalescing for large ones (map and image data come in many different sizes). Block = 16-byte header + payload. */
+const BIG = 4096;
 P.malloc = function (n) {
-  n = ((n + 15) & ~15) || 16;
-  const l = this.freeLists.get(n);
-  if (l && l.length) return l.pop();
-  const a = this.brk; this.brk += n + 16;
-  if (this.brk > STACK_TOP - 0x100000) throw new Error('out of memory');
+  n = Math.ceil((n >>> 0) / 16) * 16 || 16;
+  if (n <= BIG) { const l = this.freeLists.get(n); if (l && l.length) return l.pop(); }
+  else { const a = this._bigFit(n); if (a) return a; }
+  const a = this.brk;
+  if (a + n + 16 > STACK_TOP - 0x100000) {
+    const b = this._bigFit(n); if (b) return b;                          // heap full: carve small blocks from large ones
+    throw new Error('out of memory');
+  }
+  this.brk += n + 16;
   this.m32[a >> 2] = n; return a + 16;
+};
+P._bigFit = function (n) {
+  const big = this.big; let bi = -1, bn = 0;
+  for (let i = 0; i < big.length; i++) { const k = big[i].n; if (k >= n && (bi < 0 || k < bn)) { bi = i; bn = k; if (k === n) break; } }
+  if (bi < 0) return 0;
+  const b = big[bi];
+  if (b.n - n >= BIG + 32) { big[bi] = { a: b.a + 16 + n, n: b.n - n - 16 }; this.m32[big[bi].a >> 2] = big[bi].n; }
+  else { big.splice(bi, 1); n = b.n; }
+  this.m32[b.a >> 2] = n; return b.a + 16;
 };
 P.free = function (a) {
   if (!a) return;
-  const n = this.m32[(a - 16) >> 2]; let l = this.freeLists.get(n);
-  if (!l) this.freeLists.set(n, l = []); l.push(a);
+  const n = this.m32[(a - 16) >> 2];
+  if (n <= BIG) { let l = this.freeLists.get(n); if (!l) this.freeLists.set(n, l = []); l.push(a); return; }
+  const big = this.big, blk = { a: a - 16, n };
+  let lo = 0, hi = big.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (big[mid].a < blk.a) lo = mid + 1; else hi = mid; }
+  if (lo < big.length && blk.a + 16 + blk.n === big[lo].a) { blk.n += 16 + big[lo].n; big.splice(lo, 1); }
+  if (lo > 0 && big[lo - 1].a + 16 + big[lo - 1].n === blk.a) { lo--; blk.a = big[lo].a; blk.n += 16 + big[lo].n; big.splice(lo, 1); }
+  if (blk.a + 16 + blk.n === this.brk) { this.brk = blk.a; return; }     // top of the heap: give it back
+  this.m32[blk.a >> 2] = blk.n; big.splice(lo, 0, blk);
 };
-P._newObj = function (o) { const h = ++this.nobj; this.objs.set(h, o); return h; };
+/* JNI local references: as on Android, arrays and strings made during a native call are released when it returns. */
+P._releaseLocals = function () {
+  for (const h of this.locals) {
+    const o = this.objs.get(h); if (!o || o.keep) continue;
+    if (o.t === 'array') this.free(o.addr);
+    this.objs.delete(h);
+  }
+  this.locals.length = 0;
+};
+P._newObj = function (o) { const h = ++this.nobj; this.objs.set(h, o); if (o.t === 'array' || o.t === 'String') this.locals.push(h); return h; };
 P.newArray = function (data, keep) {
   const a = this.malloc(data.length || 4); this.m8.set(data, a);
   return this._newObj({ t: 'array', addr: a, len: data.length, keep: !!keep });
@@ -435,7 +467,7 @@ P.call = function (fn, args) {
   r[13] = sp; r[14] = RET_MAGIC | 1;
   this._jump(fn);
   this.run();
-  return r[0];
+  const ret = r[0]; this._releaseLocals(); return ret;
 };
 
 P._jump = function (target) {
@@ -757,7 +789,7 @@ P.jni = function (i) {
     const sz = [1, 1, 2, 2, 4, 8, 4, 8][(i - 199) & 7]; const o = this.objs.get(a[1]); const buf = this.args(5)[4];
     if (i <= 206) this.m8.copyWithin(buf, o.addr + a[2] * sz, o.addr + (a[2] + a[3]) * sz);
     else this.m8.copyWithin(o.addr + a[2] * sz, buf, buf + a[3] * sz);
-  } else if (i === 21) ret = a[1];
+  } else if (i === 21) { const o = this.objs.get(a[1]); if (o) o.keep = true; ret = a[1]; }   // NewGlobalRef
   else if (i === 23) { const o = this.objs.get(a[1]); if (o && o.t === 'array' && !o.keep) { this.free(o.addr); this.objs.delete(a[1]); } else if (o && o.t === 'String') this.objs.delete(a[1]); }
   else if (i === 22 || i === 17 || i === 15 || i === 16 || i === 228) ret = 0;
   else if (i === 4) ret = 0x10004;
